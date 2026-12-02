@@ -4,16 +4,34 @@ const fs = require('fs');
 const os = require('os');
 const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
 
-// Dados fora da pasta do app (no Flatpak /app é somente leitura).
-process.env.PANEL_DATA_DIR ||= path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'docker-panel');
+const isMac = process.platform === 'darwin';
 
-// Docker rootless: usa o socket do usuário se existir e o do sistema não.
-if (process.env.XDG_RUNTIME_DIR) {
-  const rootless = path.join(process.env.XDG_RUNTIME_DIR, 'docker.sock');
-  if (!fs.existsSync('/run/docker.sock') && !fs.existsSync('/var/run/docker.sock') && fs.existsSync(rootless)) {
-    process.env.DOCKER_HOST = `unix://${rootless}`;
-  }
+// Dados fora da pasta do app (no Flatpak /app é somente leitura).
+process.env.PANEL_DATA_DIR ||= isMac
+  ? app.getPath('userData')
+  : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'docker-panel');
+
+// No macOS, apps abertos pelo Finder recebem um PATH mínimo; o `docker` (usado pelo compose) fica fora dele.
+if (isMac) {
+  const extra = ['/usr/local/bin', '/opt/homebrew/bin', '/Applications/Docker.app/Contents/Resources/bin'];
+  process.env.PATH = [...new Set([...(process.env.PATH || '').split(':').filter(Boolean), ...extra])].join(':');
 }
+
+// Socket do Docker: se o padrão do sistema não existir, tenta rootless, Docker Desktop, Colima e OrbStack.
+function resolveDockerSocket() {
+  if (process.env.DOCKER_HOST) return;
+  if (fs.existsSync('/run/docker.sock') || fs.existsSync('/var/run/docker.sock')) return;
+  const home = os.homedir();
+  const candidates = [
+    process.env.XDG_RUNTIME_DIR && path.join(process.env.XDG_RUNTIME_DIR, 'docker.sock'),
+    path.join(home, '.docker', 'run', 'docker.sock'),
+    path.join(home, '.colima', 'default', 'docker.sock'),
+    path.join(home, '.orbstack', 'run', 'docker.sock'),
+  ].filter(Boolean);
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (found) process.env.DOCKER_HOST = `unix://${found}`;
+}
+resolveDockerSocket();
 
 const { start } = require('../server');
 
@@ -69,7 +87,10 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   if (!gotLock) return;
-  Menu.setApplicationMenu(null);
+  // No macOS sem menu somem Cmd+C/V/Q; nos demais o painel não usa menu.
+  Menu.setApplicationMenu(isMac
+    ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
+    : null);
   return createWindow();
 });
 

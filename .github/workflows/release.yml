@@ -1,0 +1,70 @@
+name: Release
+
+# Push de tag v* gera o Flatpak e os .dmg de macOS e anexa tudo numa GitHub Release.
+# "Run workflow" na aba Actions gera só os artifacts (sem Release).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  flatpak:
+    name: Flatpak (x86_64)
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        with:
+          bundle: ContainerPanel-x86_64.flatpak
+          manifest-path: flatpak/io.github.JulioSoaresL.ContainerPanel.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+          upload-artifact: true
+
+  macos:
+    name: macOS (arm64 + x64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Ícone 1024px a partir do SVG
+        run: |
+          brew install librsvg
+          mkdir -p build
+          rsvg-convert -w 1024 -h 1024 public/icon.svg -o build/icon.png
+      - name: Build (sem assinatura Apple; assinatura ad-hoc)
+        run: npx electron-builder --mac dmg zip --x64 --arm64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: [flatpak, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true

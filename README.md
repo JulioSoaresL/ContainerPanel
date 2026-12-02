@@ -25,6 +25,34 @@ O runtime necessário é baixado do Flathub na instalação. É preciso ter o Do
 usuário com acesso ao socket (grupo `docker` ou Docker rootless). Para atualizar, baixe o arquivo
 da release nova e rode o `flatpak install` de novo.
 
+### macOS
+
+Baixe o `.dmg` da [última release](https://github.com/JulioSoaresL/ContainerPanel/releases/latest):
+`arm64` para Apple Silicon (M1/M2/...) e `x64` para Intel. Abra o `.dmg` e arraste o
+**Container Panel** para Aplicativos.
+
+O app não é assinado pela Apple, então na primeira vez o macOS bloqueia a abertura. Libere com:
+
+```bash
+xattr -cr "/Applications/Container Panel.app"
+```
+
+(ou botão direito no app → **Abrir**). É preciso ter Docker Desktop, Colima ou OrbStack rodando.
+
+## Gerando uma release
+
+O workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) gera o Flatpak
+(x86_64) e os `.dmg` de macOS (arm64 e x64) e anexa tudo numa GitHub Release:
+
+```bash
+# atualize a versão em package.json (e a <release> no metainfo do flatpak)
+git tag v1.0.2
+git push origin v1.0.2
+```
+
+Também dá para rodar manualmente em **Actions → Release → Run workflow**; nesse caso os
+arquivos ficam só como artifacts da execução, sem criar Release.
+
 ## Uso
 
 ```bash
@@ -46,7 +74,8 @@ npm run app           # roda o app em modo dev (no Ubuntu 24.04+: npm run app --
 npm run build:dir     # gera o app em dist/linux-unpacked/
 ```
 
-No app, os projetos ficam salvos em `~/.local/share/docker-panel/`, e não em `data/`.
+No app, os projetos ficam salvos em `~/.local/share/docker-panel/` (no macOS, em
+`~/Library/Application Support/Container Panel/`), e não em `data/`.
 Para gerar o pacote Flatpak, veja [flatpak/README.md](flatpak/README.md).
 
 ## Requisitos
