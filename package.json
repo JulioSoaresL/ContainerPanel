@@ -1,6 +1,6 @@
 {
   "name": "docker-panel",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Painel web local para gerenciar todos os containers Docker da máquina",
   "private": true,
   "license": "MIT",
